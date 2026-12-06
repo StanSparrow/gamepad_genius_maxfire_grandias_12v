@@ -1,0 +1,43 @@
+{
+  "Default (Рабочий стол)": {
+    "LSTICK_MOUSE": [
+      "MOUSE_MOVE"
+    ],
+    "RSTICK_SCROLL": [
+      "MOUSE_SCROLL"
+    ],
+    "BTN_0": [
+      "BTN_LEFT"
+    ],
+    "BTN_1": [
+      "BTN_RIGHT"
+    ],
+    "LSTICK_UP": [
+      "CURSOR_UP"
+    ],
+    "LSTICK_DOWN": [
+      "CURSOR_DOWN"
+    ],
+    "LSTICK_LEFT": [
+      "CURSOR_LEFT"
+    ],
+    "LSTICK_RIGHT": [
+      "CURSOR_RIGHT"
+    ],
+    "RSTICK_UP": [
+      "WHEEL_UP"
+    ],
+    "RSTICK_DOWN": [
+      "WHEEL_DOWN"
+    ],
+    "RSTICK_LEFT": [
+      "WHEEL_LEFT"
+    ],
+    "RSTICK_RIGHT": [
+      "WHEEL_RIGHT"
+    ],
+    "BTN_2": [
+      "TOGGLE_OSK"
+    ]
+  }
+}

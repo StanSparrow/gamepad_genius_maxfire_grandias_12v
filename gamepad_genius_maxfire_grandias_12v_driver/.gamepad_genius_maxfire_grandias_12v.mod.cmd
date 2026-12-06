@@ -1,0 +1,1 @@
+savedcmd_/home/stan/development/drivers/gamepad_genius_maxfire_grandias_12v/gamepad_genius_maxfire_grandias_12v.mod := printf '%s\n'   main.o | awk '!x[$$0]++ { print("/home/stan/development/drivers/gamepad_genius_maxfire_grandias_12v/"$$0) }' > /home/stan/development/drivers/gamepad_genius_maxfire_grandias_12v/gamepad_genius_maxfire_grandias_12v.mod

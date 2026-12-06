@@ -1,0 +1,1 @@
+savedcmd_/home/stan/development/drivers/gamepad_genius_maxfire_grandias_12v/gamepad_genius_maxfire_grandias_12v.o := ld -m elf_x86_64 -z noexecstack   -r -o /home/stan/development/drivers/gamepad_genius_maxfire_grandias_12v/gamepad_genius_maxfire_grandias_12v.o @/home/stan/development/drivers/gamepad_genius_maxfire_grandias_12v/gamepad_genius_maxfire_grandias_12v.mod 

@@ -1,0 +1,1 @@
+savedcmd_/home/stan/development/drivers/gamepad_genius_maxfire_grandias_12v/Module.symvers :=  scripts/mod/modpost -M -m -a      -o /home/stan/development/drivers/gamepad_genius_maxfire_grandias_12v/Module.symvers -T /home/stan/development/drivers/gamepad_genius_maxfire_grandias_12v/modules.order -i Module.symvers -e 
