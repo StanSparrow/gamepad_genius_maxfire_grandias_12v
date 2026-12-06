@@ -1,5 +1,0 @@
-#для запуска
-sudo rmmod gamepad_genius_maxfire_grandias_12v
-make
-sudo /usr/src/linux-headers-$(uname -r)/scripts/sign-file sha256 ~/mok/MOK.priv ~/mok/MOK.der gamepad_genius_maxfire_grandias_12v.ko
-sudo insmod gamepad_genius_maxfire_grandias_12v.ko
