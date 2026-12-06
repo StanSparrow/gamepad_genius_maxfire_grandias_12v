@@ -1,0 +1,41 @@
+# === Сборка модуля ядра Linux (C / Kbuild) ===
+*.ko
+*.o
+*.mod
+*.mod.c
+*.mod.o
+*.cmd
+*.symvers
+*.order
+*.a
+*.so
+.tmp_versions/
+.cache.mk
+
+# === Python и PyInstaller ===
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+*.spec
+venv/
+.venv/
+env/
+
+# === Локальные настройки и логи ===
+genius_profiles.json
+profiles.json
+*.log
+
+# === Редакторы и ОС ===
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
