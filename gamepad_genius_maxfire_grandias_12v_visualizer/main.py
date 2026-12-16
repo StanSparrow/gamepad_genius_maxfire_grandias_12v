@@ -449,7 +449,7 @@ class GeniusStudioWindow(QMainWindow):
         btn_assign.clicked.connect(self.assign_selected_action)
         right_v.addWidget(btn_assign)
 
-        btn_clear = QPushButton("Очистить назначение")
+        btn_clear = QPushButton("Снять назначение")
         btn_clear.setMinimumHeight(34)
         btn_clear.clicked.connect(self.clear_current_binding)
         right_v.addWidget(btn_clear)
