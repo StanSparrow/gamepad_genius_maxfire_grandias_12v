@@ -15,7 +15,7 @@ from PyQt6.QtGui import QPainter, QColor, QPen, QBrush, QFont
 import evdev
 from evdev import ecodes as e
 
-PROFILES_FILE = "genius_profiles.json"
+PROFILES_FILE = os.path.expanduser("~/.config/genius_profiles.json")
 CTL_DEVICE = "/dev/genius_ctl"
 
 VIRTUAL_ACTION_CODES = {
