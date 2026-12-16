@@ -57,6 +57,17 @@ if ! grep -q "^$MOD_NAME$" /etc/modules; then
     echo "$MOD_NAME" >> /etc/modules
 fi
 
+if [ -f /etc/initramfs-tools/modules ] && ! grep -q "^$MOD_NAME$" /etc/initramfs-tools/modules; then
+    echo "$MOD_NAME" >> /etc/initramfs-tools/modules
+    update-initramfs -u
+fi
+
+cat << EOF > /etc/udev/rules.d/99-genius-maxfire.rules
+SUBSYSTEM=="input", ATTRS{idVendor}=="1a5c", ATTRS{idProduct}=="3033", MODE="0666"
+KERNEL=="genius_ctl", MODE="0666"
+EOF
+udevadm control --reload-rules && udevadm trigger || true
+
 echo "=== 4. Сборка исполняемого файла визуализатора ==="
 cd "$VIS_DIR"
 sudo -u "$REAL_USER" python3 -m PyInstaller \
@@ -101,7 +112,7 @@ for dev_path in /sys/bus/usb/devices/*; do
 done
 
 sleep 0.5
-chmod 0666 /dev/input/event* /dev/uinput || true
+chmod 0666 /dev/input/event* /dev/genius_ctl || true
 
 echo ""
 echo "Установка завершена! Запустить программу можно из меню приложений или командой: $APP_BIN_NAME"

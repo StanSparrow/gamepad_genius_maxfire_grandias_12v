@@ -4,6 +4,7 @@ import json
 import subprocess
 import glob
 import time
+import struct
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QTabWidget, QComboBox, QPushButton, QLabel, QListWidget,
@@ -12,9 +13,22 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF
 from PyQt6.QtGui import QPainter, QColor, QPen, QBrush, QFont
 import evdev
-from evdev import UInput, ecodes as e
+from evdev import ecodes as e
 
 PROFILES_FILE = "genius_profiles.json"
+CTL_DEVICE = "/dev/genius_ctl"
+
+VIRTUAL_ACTION_CODES = {
+    "CURSOR_UP":    0x1001,
+    "CURSOR_DOWN":  0x1002,
+    "CURSOR_LEFT":  0x1003,
+    "CURSOR_RIGHT": 0x1004,
+    "WHEEL_UP":     0x1005,
+    "WHEEL_DOWN":   0x1006,
+    "WHEEL_LEFT":   0x1007,
+    "WHEEL_RIGHT":  0x1008,
+    "TOGGLE_OSK":   0x1009,
+}
 
 # Коды кнопок строго в том порядке, как они объявлены в твоём main.c (genius_btn_map[12])
 DRIVER_BTN_CODES = [
@@ -202,7 +216,6 @@ class GamepadVisualizerWidget(QWidget):
             p.drawText(QRectF(sx + off_x - 20, sy + off_y - 20, 40, 40),
                        Qt.AlignmentFlag.AlignCenter, lbl)
 
-
 class GeniusStudioWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -213,8 +226,14 @@ class GeniusStudioWindow(QMainWindow):
         self.current_profile = "Default (Рабочий стол)"
         if self.current_profile not in self.profiles:
             self.profiles[self.current_profile] = {
-                "LSTICK_MOUSE": ["MOUSE_MOVE"],
-                "RSTICK_SCROLL": ["MOUSE_SCROLL"],
+                "LSTICK_UP": ["CURSOR_UP"],
+                "LSTICK_DOWN": ["CURSOR_DOWN"],
+                "LSTICK_LEFT": ["CURSOR_LEFT"],
+                "LSTICK_RIGHT": ["CURSOR_RIGHT"],
+                "RSTICK_UP": ["WHEEL_UP"],
+                "RSTICK_DOWN": ["WHEEL_DOWN"],
+                "RSTICK_LEFT": ["WHEEL_LEFT"],
+                "RSTICK_RIGHT": ["WHEEL_RIGHT"],
                 "BTN_0": ["BTN_LEFT"],
                 "BTN_1": ["BTN_RIGHT"],
                 "BTN_4": ["KEY_VOLUMEDOWN"],
@@ -222,22 +241,42 @@ class GeniusStudioWindow(QMainWindow):
             }
 
         self.gamepad = None
-        self.stick_dirs = {
-            "LSTICK_UP": False, "LSTICK_DOWN": False,
-            "LSTICK_LEFT": False, "LSTICK_RIGHT": False,
-            "RSTICK_UP": False, "RSTICK_DOWN": False,
-            "RSTICK_LEFT": False, "RSTICK_RIGHT": False,
-        }
-        self.scroll_tick = 0
-        self.setup_uinput()
         self.find_gamepad()
         self.init_ui()
+        self.sync_keymap_to_driver()
 
         # Опрос событий геймпада (каждые 8 мс)
         self.poll_timer = QTimer(self)
         self.poll_timer.timeout.connect(self.poll_gamepad)
         self.poll_timer.start(8)
-        
+
+    def sync_keymap_to_driver(self):
+        if not os.path.exists(CTL_DEVICE):
+            return
+        prof = self.profiles.get(self.current_profile, {})
+        flat_codes = []
+
+        for ctrl_code, _ in GAMEPAD_CONTROLS:
+            actions = prof.get(ctrl_code, [])[:4]
+            row = []
+            for act in actions:
+                if act in VIRTUAL_ACTION_CODES:
+                    row.append(VIRTUAL_ACTION_CODES[act])
+                elif hasattr(e, act):
+                    row.append(getattr(e, act))
+                else:
+                    row.append(0)
+            while len(row) < 4:
+                row.append(0)
+            flat_codes.extend(row)
+
+        try:
+            blob = struct.pack("<96H", *flat_codes)
+            with open(CTL_DEVICE, "wb") as f:
+                f.write(blob)
+        except Exception as ex:
+            print(f"Ошибка записи профиля в {CTL_DEVICE}: {ex}")
+
     def highlight_assigned_items(self):
         prof = self.profiles.get(self.current_profile, {})
 
@@ -315,34 +354,10 @@ class GeniusStudioWindow(QMainWindow):
             f"if [ ! -e /sys/bus/usb/drivers/gamepad_genius_maxfire_grandias_12v/{target_iface} ]; then "
             f"echo -n '{target_iface}' > /sys/bus/usb/drivers/gamepad_genius_maxfire_grandias_12v/bind; fi; "
             f"sleep 0.5; "
-            f"chmod 0666 /dev/input/event* /dev/uinput"
+            f"chmod 0666 /dev/input/event* /dev/genius_ctl"
         )
         subprocess.run(["pkexec", "sh", "-c", cmd], check=False)
         time.sleep(0.2)
-
-    def setup_uinput(self):
-        try:
-            virtual_actions = {
-                "TOGGLE_OSK",
-                "WHEEL_UP", "WHEEL_DOWN", "WHEEL_LEFT", "WHEEL_RIGHT",
-                "CURSOR_UP", "CURSOR_DOWN", "CURSOR_LEFT", "CURSOR_RIGHT"
-            }
-            key_codes = [
-                getattr(e, code)
-                for _, code in ACTION_OPTIONS
-                if hasattr(e, code) and code not in virtual_actions
-            ]
-            caps = {
-                e.EV_KEY: list(set(key_codes)),
-                e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL, e.REL_HWHEEL]
-            }
-            self.ui = UInput(caps, name="Genius-MaxFire-Mapper")
-        except Exception as ex:
-            QMessageBox.critical(
-                self, "Ошибка /dev/uinput",
-                f"Не удалось открыть /dev/uinput:\n{ex}\n\nВыполните:\nsudo chmod 0666 /dev/uinput"
-            )
-            sys.exit(1)
 
     def find_gamepad(self):
         for path in evdev.list_devices():
@@ -456,7 +471,7 @@ class GeniusStudioWindow(QMainWindow):
         self.update_binding_label()
         self.highlight_assigned_items()
 
-    # -------------------- ОКНА X11 --------------------
+        # -------------------- ОКНА X11 --------------------
     def refresh_x11_windows(self):
         current = self.app_combo.currentText()
         self.app_combo.blockSignals(True)
@@ -494,6 +509,7 @@ class GeniusStudioWindow(QMainWindow):
             self.gamepad = None
         self.auto_bind_driver()
         self.find_gamepad()
+        self.sync_keymap_to_driver()
 
     def check_active_x11_window(self):
         if not self.chk_auto_switch.isChecked():
@@ -518,6 +534,7 @@ class GeniusStudioWindow(QMainWindow):
             self.profiles[name] = {}
         self.update_binding_label()
         self.highlight_assigned_items()
+        self.sync_keymap_to_driver()
 
     # -------------------- НАЗНАЧЕНИЯ --------------------
     def get_selected_control_code(self):
@@ -533,14 +550,21 @@ class GeniusStudioWindow(QMainWindow):
         target_key_code = ACTION_OPTIONS[act_row][1]
         prof = self.profiles.get(self.current_profile, {})
         ctrl_code_to_name = {c: title for c, title in GAMEPAD_CONTROLS}
+        ctrl_code_to_row = {c: idx for idx, (c, _) in enumerate(GAMEPAD_CONTROLS)}
 
         assigned_ctrls = []
+        first_matched_row = None
+
         for ctrl_code, key_list in prof.items():
             if target_key_code in key_list:
                 assigned_ctrls.append(ctrl_code_to_name.get(ctrl_code, ctrl_code))
+                if first_matched_row is None and ctrl_code in ctrl_code_to_row:
+                    first_matched_row = ctrl_code_to_row[ctrl_code]
 
         if assigned_ctrls:
             self.lbl_current_bind.setText(f"Назначено: {', '.join(assigned_ctrls)}")
+            if first_matched_row is not None:
+                self.ctrl_list.setCurrentRow(first_matched_row)
         else:
             self.lbl_current_bind.setText("Не назначено")
 
@@ -564,19 +588,7 @@ class GeniusStudioWindow(QMainWindow):
         self.save_profiles()
         self.update_binding_label()
         self.highlight_assigned_items()
-
-    def assign_stick_mode(self):
-        code = self.get_selected_control_code()
-        prof = self.profiles.setdefault(self.current_profile, {})
-        if code == "LSTICK_MOUSE":
-            prof[code] = ["MOUSE_MOVE"]
-        elif code == "RSTICK_SCROLL":
-            prof[code] = ["MOUSE_SCROLL"]
-        else:
-            QMessageBox.information(self, "Подсказка", "Выберите в списке слева Левый или Правый стик.")
-            return
-        self.save_profiles()
-        self.update_binding_label()
+        self.sync_keymap_to_driver()
 
     def clear_current_binding(self):
         if not self.current_profile:
@@ -597,6 +609,7 @@ class GeniusStudioWindow(QMainWindow):
         self.save_profiles()
         self.update_binding_label()
         self.highlight_assigned_items()
+        self.sync_keymap_to_driver()
 
     def load_profiles(self):
         if os.path.exists(PROFILES_FILE):
@@ -612,22 +625,6 @@ class GeniusStudioWindow(QMainWindow):
             json.dump(self.profiles, f, ensure_ascii=False, indent=2)
 
     # -------------------- ЧТЕНИЕ ИЗ ТВОЕГО ДРАЙВЕРА --------------------
-    def emit_keys(self, key_list, state):
-        for k in key_list:
-            if k == "OPEN_OSK" and state == 1:
-                subprocess.Popen(["onboard"])
-            elif k == "WHEEL_UP" and state == 1:
-                self.ui.write(e.EV_REL, e.REL_WHEEL, 1)
-            elif k == "WHEEL_DOWN" and state == 1:
-                self.ui.write(e.EV_REL, e.REL_WHEEL, -1)
-            elif k == "WHEEL_LEFT" and state == 1:
-                self.ui.write(e.EV_REL, e.REL_HWHEEL, -1)
-            elif k == "WHEEL_RIGHT" and state == 1:
-                self.ui.write(e.EV_REL, e.REL_HWHEEL, 1)
-            elif hasattr(e, k):
-                self.ui.write(e.EV_KEY, getattr(e, k), state)
-        self.ui.syn()
-
     def poll_gamepad(self):
         if self.gamepad is None:
             self.find_gamepad()
@@ -651,9 +648,8 @@ class GeniusStudioWindow(QMainWindow):
                 if ev.type == e.EV_KEY and ev.code in DRIVER_BTN_CODES:
                     idx = DRIVER_BTN_CODES.index(ev.code)
                     self.visualizer.pressed[idx] = bool(ev.value)
-                    keys = prof.get(f"BTN_{idx}", [])
-                    if keys and ev.value in (0, 1):
-                        self.emit_keys(keys, ev.value)
+                    if ev.value == 1 and "TOGGLE_OSK" in prof.get(f"BTN_{idx}", []):
+                        subprocess.Popen(["onboard"])
 
                 elif ev.type == e.EV_ABS:
                     if ev.code == e.ABS_X:
@@ -665,120 +661,14 @@ class GeniusStudioWindow(QMainWindow):
                     elif ev.code == e.ABS_RZ:
                         self.visualizer.rx = ev.value
                     elif ev.code == e.ABS_HAT0X:
-                        prev_x = self.visualizer.hat_x
                         self.visualizer.hat_x = ev.value
-                        if prev_x != -1 and ev.value == -1:
-                            self.emit_keys(prof.get("HAT_LEFT", []), 1)
-                        elif prev_x == -1 and ev.value != -1:
-                            self.emit_keys(prof.get("HAT_LEFT", []), 0)
-                        if prev_x != 1 and ev.value == 1:
-                            self.emit_keys(prof.get("HAT_RIGHT", []), 1)
-                        elif prev_x == 1 and ev.value != 1:
-                            self.emit_keys(prof.get("HAT_RIGHT", []), 0)
                     elif ev.code == e.ABS_HAT0Y:
-                        prev_y = self.visualizer.hat_y
                         self.visualizer.hat_y = ev.value
-                        if prev_y != -1 and ev.value == -1:
-                            self.emit_keys(prof.get("HAT_UP", []), 1)
-                        elif prev_y == -1 and ev.value != -1:
-                            self.emit_keys(prof.get("HAT_UP", []), 0)
-                        if prev_y != 1 and ev.value == 1:
-                            self.emit_keys(prof.get("HAT_DOWN", []), 1)
-                        elif prev_y == 1 and ev.value != 1:
-                            self.emit_keys(prof.get("HAT_DOWN", []), 0)
 
         except OSError:
             self.gamepad = None
             self.btn_connect.setEnabled(True)
             return
-
-        # Дискретные события (клавиши клавиатуры / кнопки мыши) при отклонении стиков
-        deadzone = 35
-        new_stick_dirs = {
-            "LSTICK_UP":    (self.visualizer.ly - 128) < -deadzone,
-            "LSTICK_DOWN":  (self.visualizer.ly - 128) > deadzone,
-            "LSTICK_LEFT":  (self.visualizer.lx - 128) < -deadzone,
-            "LSTICK_RIGHT": (self.visualizer.lx - 128) > deadzone,
-            "RSTICK_UP":    (self.visualizer.ry - 128) < -deadzone,
-            "RSTICK_DOWN":  (self.visualizer.ry - 128) > deadzone,
-            "RSTICK_LEFT":  (self.visualizer.rx - 128) < -deadzone,
-            "RSTICK_RIGHT": (self.visualizer.rx - 128) > deadzone,
-        }
-        for s_code, is_active in new_stick_dirs.items():
-            if is_active != self.stick_dirs[s_code]:
-                self.stick_dirs[s_code] = is_active
-                keys = prof.get(s_code, [])
-                if keys:
-                    self.emit_keys(keys, 1 if is_active else 0)
-
-        # Собираем все активные элементы геймпада для непрерывного движения курсора и скролла
-        active_controls = {}
-        for i, is_on in enumerate(self.visualizer.pressed):
-            if is_on:
-                active_controls[f"BTN_{i}"] = 1.0
-
-        if self.visualizer.hat_y == -1:
-            active_controls["HAT_UP"] = 1.0
-        elif self.visualizer.hat_y == 1:
-            active_controls["HAT_DOWN"] = 1.0
-        if self.visualizer.hat_x == -1:
-            active_controls["HAT_LEFT"] = 1.0
-        elif self.visualizer.hat_x == 1:
-            active_controls["HAT_RIGHT"] = 1.0
-
-        stick_axes = [
-            ("LSTICK_LEFT", "LSTICK_RIGHT", self.visualizer.lx - 128),
-            ("LSTICK_UP",   "LSTICK_DOWN",  self.visualizer.ly - 128),
-            ("RSTICK_LEFT", "RSTICK_RIGHT", self.visualizer.rx - 128),
-            ("RSTICK_UP",   "RSTICK_DOWN",  self.visualizer.ry - 128),
-        ]
-        for neg_code, pos_code, delta in stick_axes:
-            if delta < -14:
-                active_controls[neg_code] = min(1.5, abs(delta) / 64.0)
-            elif delta > 14:
-                active_controls[pos_code] = min(1.5, abs(delta) / 64.0)
-
-        # Непрерывное движение курсора и колеса мыши при удержании
-        move_x, move_y, wheel_v, wheel_h = 0.0, 0.0, 0, 0
-        for ctrl_code, factor in active_controls.items():
-            actions = prof.get(ctrl_code, [])
-            speed = 8.0 * factor
-            if "CURSOR_LEFT" in actions:
-                move_x -= speed
-            if "CURSOR_RIGHT" in actions:
-                move_x += speed
-            if "CURSOR_UP" in actions:
-                move_y -= speed
-            if "CURSOR_DOWN" in actions:
-                move_y += speed
-            if "WHEEL_UP" in actions:
-                wheel_v = 1
-            if "WHEEL_DOWN" in actions:
-                wheel_v = -1
-            if "WHEEL_LEFT" in actions:
-                wheel_h = -1
-            if "WHEEL_RIGHT" in actions:
-                wheel_h = 1
-
-        need_syn = False
-        if int(move_x) != 0 or int(move_y) != 0:
-            self.ui.write(e.EV_REL, e.REL_X, int(move_x))
-            self.ui.write(e.EV_REL, e.REL_Y, int(move_y))
-            need_syn = True
-
-        if wheel_v != 0 or wheel_h != 0:
-            self.scroll_tick += 1
-            if self.scroll_tick % 6 == 0:
-                if wheel_v != 0:
-                    self.ui.write(e.EV_REL, e.REL_WHEEL, wheel_v)
-                if wheel_h != 0:
-                    self.ui.write(e.EV_REL, e.REL_HWHEEL, wheel_h)
-                need_syn = True
-        else:
-            self.scroll_tick = 0
-
-        if need_syn:
-            self.ui.syn()
 
         btn_names = ["1", "2", "3", "4", "R1", "R2", "L1", "L2", "SELECT", "START", "L3", "R3"]
         active_btns = [btn_names[i] for i, is_on in enumerate(self.visualizer.pressed) if is_on]

@@ -19,6 +19,14 @@ rm -f "/lib/modules/$KERNEL_VER/extra/$MOD_NAME.ko"
 depmod -a
 sed -i "/^$MOD_NAME$/d" /etc/modules
 
+if [ -f /etc/initramfs-tools/modules ] && grep -q "^$MOD_NAME$" /etc/initramfs-tools/modules; then
+    sed -i "/^$MOD_NAME$/d" /etc/initramfs-tools/modules
+    update-initramfs -u
+fi
+
+rm -f /etc/udev/rules.d/99-genius-maxfire.rules
+udevadm control --reload-rules && udevadm trigger || true
+
 echo "=== 2. Удаление исполняемого файла и ярлыка ==="
 rm -f "/usr/local/bin/$APP_BIN_NAME"
 rm -f /usr/share/applications/genius-maxfire-studio.desktop
