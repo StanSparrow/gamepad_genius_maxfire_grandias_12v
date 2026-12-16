@@ -37,6 +37,7 @@ enum {
 
 struct genius_keymap_blob {
     __u16 actions[NUM_CONTROLS][MAX_COMBO];
+	__u8 cursor_speed;
 } __packed;
 
 struct genius_dev {
@@ -84,6 +85,7 @@ static void genius_set_default_keymap(struct genius_keymap_blob *km)
     km->actions[CTRL_BTN_1][0]        = BTN_RIGHT;
     km->actions[CTRL_BTN_4][0]        = KEY_VOLUMEDOWN;
     km->actions[CTRL_BTN_5][0]        = KEY_VOLUMEUP;
+	km->cursor_speed = 4;
 }
 
 static void genius_release_all_virtual(struct genius_dev *dev)
@@ -232,9 +234,10 @@ static void genius_irq(struct urb *urb)
         }
 
         if (cur_factor[i] > 0) {
-            int speed = (8 * cur_factor[i]) / 100;
-            if (speed < 1)
-                speed = 1;
+            int base_speed = dev->keymap.cursor_speed ? dev->keymap.cursor_speed : 4;
+			int speed = (base_speed * cur_factor[i]) / 100;
+			if (speed < 1)
+				speed = 1;
 
             for (k = 0; k < MAX_COMBO; k++) {
                 switch (dev->keymap.actions[i][k]) {

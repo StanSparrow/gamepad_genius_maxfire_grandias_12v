@@ -8,7 +8,7 @@ import struct
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QTabWidget, QComboBox, QPushButton, QLabel, QListWidget,
-    QGroupBox, QCheckBox, QMessageBox
+    QGroupBox, QCheckBox, QMessageBox, QSlider
 )
 from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF
 from PyQt6.QtGui import QPainter, QColor, QPen, QBrush, QFont
@@ -223,6 +223,7 @@ class GeniusStudioWindow(QMainWindow):
         self.resize(960, 680)
 
         self.profiles = self.load_profiles()
+        self.cursor_speed = self.profiles.get("_cursor_speed", 4)
         self.current_profile = "Default (Рабочий стол)"
         if self.current_profile not in self.profiles:
             self.profiles[self.current_profile] = {
@@ -250,6 +251,13 @@ class GeniusStudioWindow(QMainWindow):
         self.poll_timer.timeout.connect(self.poll_gamepad)
         self.poll_timer.start(8)
 
+    def on_speed_changed(self, value):
+        self.cursor_speed = value
+        self.lbl_speed.setText(f"Чувствительность курсора: {value}")
+        self.profiles["_cursor_speed"] = value
+        self.save_profiles()
+        self.sync_keymap_to_driver()
+
     def sync_keymap_to_driver(self):
         if not os.path.exists(CTL_DEVICE):
             return
@@ -271,7 +279,7 @@ class GeniusStudioWindow(QMainWindow):
             flat_codes.extend(row)
 
         try:
-            blob = struct.pack("<96H", *flat_codes)
+            blob = struct.pack("<96HB", *flat_codes, self.cursor_speed)
             with open(CTL_DEVICE, "wb") as f:
                 f.write(blob)
         except Exception as ex:
@@ -446,6 +454,17 @@ class GeniusStudioWindow(QMainWindow):
         btn_clear.clicked.connect(self.clear_current_binding)
         right_v.addWidget(btn_clear)
 
+        right_v.addSpacing(12)
+        self.lbl_speed = QLabel(f"Чувствительность курсора: {self.cursor_speed}")
+        right_v.addWidget(self.lbl_speed)
+
+        self.slider_speed = QSlider(Qt.Orientation.Horizontal)
+        self.slider_speed.setMinimum(1)
+        self.slider_speed.setMaximum(20)
+        self.slider_speed.setValue(self.cursor_speed)
+        self.slider_speed.valueChanged.connect(self.on_speed_changed)
+        right_v.addWidget(self.slider_speed)
+
         right_v.addStretch()
         mid_layout.addWidget(right_box, 2)
         cfg_layout.addLayout(mid_layout)
@@ -492,7 +511,7 @@ class GeniusStudioWindow(QMainWindow):
             pass
 
         for prof in self.profiles.keys():
-            if prof not in seen:
+            if prof not in seen and not prof.startswith("_"):
                 self.app_combo.addItem(prof)
 
         idx = self.app_combo.findText(current)
